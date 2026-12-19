@@ -14,6 +14,12 @@ interface PublicEvent {
   startAt?: string;
 }
 
+interface PublicJournalArticle {
+  slug: string;
+  publishedAt?: string;
+  updatedAt?: string;
+}
+
 async function getEvents(): Promise<PublicEvent[]> {
   try {
     const res = await fetch(`${apiBaseUrl}/events/sitemap`, {
@@ -47,8 +53,55 @@ async function getEvents(): Promise<PublicEvent[]> {
   }
 }
 
+async function getJournalArticles(): Promise<PublicJournalArticle[]> {
+  try {
+    const res = await fetch(`${apiBaseUrl}/journal/sitemap`, {
+      next: { revalidate: 3600 },
+    });
+
+    if (!res.ok) {
+      throw new Error(
+        `Journal sitemap API returned status ${res.status}`
+      );
+    }
+
+    const data: unknown = await res.json();
+
+    if (!Array.isArray(data)) {
+      throw new Error(
+        "Journal sitemap API returned an unexpected response format"
+      );
+    }
+
+    return data.filter(
+      (article): article is PublicJournalArticle =>
+        article !== null &&
+        typeof article === "object" &&
+        typeof article.slug === "string" &&
+        article.slug.trim().length > 0
+    );
+  } catch (error) {
+    console.error(
+      "Sitemap: Failed to fetch published Journal articles:",
+      error
+    );
+    return [];
+  }
+}
+
+function getValidDate(value?: string): Date | undefined {
+  if (!value) return undefined;
+
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const events = await getEvents();
+  const [events, articles] = await Promise.all([
+    getEvents(),
+    getJournalArticles(),
+  ]);
 
   const staticPages: MetadataRoute.Sitemap = [
     { url: baseUrl, changeFrequency: "daily", priority: 1 },
@@ -58,6 +111,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/faq`, changeFrequency: "monthly", priority: 0.6 },
     { url: `${baseUrl}/support`, changeFrequency: "monthly", priority: 0.6 },
     { url: `${baseUrl}/events`, changeFrequency: "daily", priority: 0.85 },
+    { url: `${baseUrl}/journal`, changeFrequency: "daily", priority: 0.85 },
     {
       url: `${baseUrl}/privacy-policy`,
       changeFrequency: "yearly",
@@ -71,18 +125,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   const eventPages: MetadataRoute.Sitemap = events.map((event) => {
-    const dateValue = event.updatedAt || event.startAt;
-    const lastModified = dateValue ? new Date(dateValue) : undefined;
+    const lastModified = getValidDate(event.updatedAt || event.startAt);
 
     return {
       url: `${baseUrl}/events/${encodeURIComponent(event.slug)}`,
-      ...(lastModified && !Number.isNaN(lastModified.getTime())
-        ? { lastModified }
-        : {}),
+      ...(lastModified ? { lastModified } : {}),
       changeFrequency: "daily",
       priority: 0.8,
     };
   });
 
-  return [...staticPages, ...eventPages];
+  const journalPages: MetadataRoute.Sitemap = articles.map((article) => {
+    const lastModified = getValidDate(
+      article.updatedAt || article.publishedAt
+    );
+
+    return {
+      url: `${baseUrl}/journal/${encodeURIComponent(article.slug)}`,
+      ...(lastModified ? { lastModified } : {}),
+      changeFrequency: "weekly",
+      priority: 0.75,
+    };
+  });
+
+  return [...staticPages, ...eventPages, ...journalPages];
 }

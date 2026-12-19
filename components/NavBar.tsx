@@ -15,7 +15,8 @@ import {
   IoChevronDownOutline,
   IoChevronUpOutline,
   IoMenuOutline,
-  IoCloseOutline
+  IoCloseOutline,
+  IoNewspaperOutline
 } from "react-icons/io5";
 import ThemeToggle from "./ThemeToggle";
 import api from "@/lib/api";
@@ -30,6 +31,7 @@ interface NavLink {
 export default function NavBar() {
   const pathname = usePathname();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [firstName, setFirstName] = useState("User");
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -41,10 +43,12 @@ export default function NavBar() {
         const res = await api.get("/user/me");
         if (res.data?.success) {
           setIsLoggedIn(true);
+          setIsAdmin(res.data.user.isAdmin === true);
           setFirstName(res.data.user.name?.split(" ")[0] || "User");
         }
       } catch {
         setIsLoggedIn(false);
+        setIsAdmin(false);
       } finally {
         setLoading(false);
       }
@@ -71,6 +75,15 @@ export default function NavBar() {
     { name: "Tracker", href: "/expenses", icon: <IoBriefcaseOutline /> },
     { name: "Team Pool", href: "/dashboard/#funds", icon: <IoCashOutline /> },
     { name: "Event", href: "/events", icon: <IoCashOutline /> },
+    ...(isAdmin
+      ? [
+          {
+            name: "Journal CMS",
+            href: "/admin/journal",
+            icon: <IoNewspaperOutline />,
+          },
+        ]
+      : []),
     {
       name: "More",
       href: "#",
