@@ -10,6 +10,33 @@ interface AuthFormProps {
   mode: "login" | "register";
 }
 
+function getSafeRedirectDestination(): string {
+  if (typeof window === "undefined") return "/dashboard";
+
+  const requested = new URLSearchParams(window.location.search).get("redirect");
+
+  if (
+    !requested ||
+    !requested.startsWith("/") ||
+    requested.startsWith("//") ||
+    requested.includes("\\")
+  ) {
+    return "/dashboard";
+  }
+
+  try {
+    const destination = new URL(requested, window.location.origin);
+
+    if (destination.origin !== window.location.origin) {
+      return "/dashboard";
+    }
+
+    return `${destination.pathname}${destination.search}${destination.hash}`;
+  } catch {
+    return "/dashboard";
+  }
+}
+
 type Step = "input" | "verify" | "2fa";
 
 export default function AuthForm({ mode: initialMode }: AuthFormProps) {
@@ -53,6 +80,7 @@ export default function AuthForm({ mode: initialMode }: AuthFormProps) {
   const [error, setError] = useState("");
   const [resendTimer, setResendTimer] = useState(0);
   const [redirectFailed, setRedirectFailed] = useState(false);
+  const [redirectDestination, setRedirectDestination] = useState("/dashboard");
 
   // -------------------------
   // Redirect Helper
@@ -80,8 +108,12 @@ export default function AuthForm({ mode: initialMode }: AuthFormProps) {
   // -------------------------
 
   useEffect(() => {
-  setRedirectFailed(false);
-}, [step, mode]);
+    setRedirectFailed(false);
+  }, [step, mode]);
+
+  useEffect(() => {
+    setRedirectDestination(getSafeRedirectDestination());
+  }, []);
 
   // -------------------------
   // Start login/register
@@ -154,7 +186,7 @@ export default function AuthForm({ mode: initialMode }: AuthFormProps) {
         await verifyLogin(); // ✅ no args needed for cookie-based login
 
         // primary navigation attempt
-        router.replace("/dashboard");
+        router.replace(redirectDestination);
         // cleanup fallback if navigation succeeds quickly
         // setTimeout(() => clearTimeout(redirectTimer), 3000);
       } else {
@@ -215,7 +247,7 @@ export default function AuthForm({ mode: initialMode }: AuthFormProps) {
       await verifyLogin(); // ✅ cookie-based login
 
       // primary navigation attempt
-      router.replace("/dashboard");
+      router.replace(redirectDestination);
 
       // cleanup fallback if navigation succeeds quickly
       // setTimeout(() => clearTimeout(redirectTimer), 5000);
@@ -255,7 +287,7 @@ export default function AuthForm({ mode: initialMode }: AuthFormProps) {
       await verifyLogin(); // ✅ cookie-based login
 
       // primary navigation attempt
-      router.replace("/dashboard");
+      router.replace(redirectDestination);
 
       // cleanup fallback if navigation succeeds quickly
       // setTimeout(() => clearTimeout(redirectTimer), 5000);
@@ -488,18 +520,18 @@ export default function AuthForm({ mode: initialMode }: AuthFormProps) {
         If you are not redirected automatically, continue here:
         <br />
         <a
-          href="https://nexa.com.ng/dashboard"
+          href={redirectDestination}
           className="font-medium underline"
         >
-          nexa.com.ng/dashboard
+          your requested page
         </a>
       </p>
 
       <button
-        onClick={() => (window.location.href = "/dashboard")}
+        onClick={() => (window.location.href = redirectDestination)}
         className="text-sm text-blue-600 underline"
       >
-        Open dashboard
+        Continue to requested page
       </button>
     </div>
 )}

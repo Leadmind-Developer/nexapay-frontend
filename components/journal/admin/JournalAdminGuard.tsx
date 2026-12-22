@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
@@ -18,6 +17,9 @@ export default function JournalAdminGuard({
   useEffect(() => {
     let active = true;
 
+    const requestedPath = `${window.location.pathname}${window.location.search}`;
+    const loginUrl = `/login?redirect=${encodeURIComponent(requestedPath)}`;
+
     async function checkAdminAccess() {
       try {
         const res = await api.get("/user/me");
@@ -26,7 +28,7 @@ export default function JournalAdminGuard({
 
         if (!res.data?.success || !res.data?.user) {
           setStatus("denied");
-          router.replace("/login");
+          router.replace(loginUrl);
           return;
         }
 
@@ -49,7 +51,7 @@ export default function JournalAdminGuard({
 
         if (statusCode === 401) {
           setStatus("denied");
-          router.replace("/login");
+          router.replace(loginUrl);
         } else if (statusCode === 403) {
           setStatus("denied");
           router.replace("/dashboard");

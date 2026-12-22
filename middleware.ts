@@ -1,11 +1,11 @@
-// middleware.ts
+﻿// middleware.ts
 import { NextRequest, NextResponse } from "next/server";
 
 // List of routes that require authentication
 const protectedRoutes = ["/transactions", "/dashboard", "/organizer", "/refunds", "/webhooks"];
 
 // Pages for mobile redirection
-const LANDING_PAGES = ["/"]; // ✅ Only redirect from root
+const LANDING_PAGES = ["/"];
 
 export function middleware(req: NextRequest) {
   const url = req.nextUrl.clone();
@@ -16,9 +16,17 @@ export function middleware(req: NextRequest) {
 
   if (isProtected) {
     const token = req.cookies.get("nexa_token")?.value;
+
     if (!token) {
-      url.pathname = "/login";
-      return NextResponse.redirect(url);
+      const loginUrl = req.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      loginUrl.search = "";
+      loginUrl.searchParams.set(
+        "redirect",
+        `${pathname}${req.nextUrl.search}`
+      );
+
+      return NextResponse.redirect(loginUrl);
     }
   }
 
@@ -26,7 +34,7 @@ export function middleware(req: NextRequest) {
   const ua = req.headers.get("user-agent") || "";
   const isMobile = /Mobi|Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
 
-  // ✅ Redirect only if visiting root `/` on mobile
+  // Redirect only if visiting root "/" on mobile
   if (pathname === "/" && isMobile) {
     url.pathname = "/landing";
     return NextResponse.redirect(url);
