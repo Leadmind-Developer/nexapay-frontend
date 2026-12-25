@@ -7,6 +7,7 @@ import type { Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Underline from "@tiptap/extension-underline";
+import { TableKit } from "@tiptap/extension-table";
 
 interface JournalRichTextEditorProps {
   content: string;
@@ -65,6 +66,15 @@ export default function JournalRichTextEditor({
       }),
 
       Underline,
+
+      TableKit.configure({
+        table: {
+          resizable: true,
+          HTMLAttributes: {
+            class: "journal-content-table",
+          },
+        },
+      }),
     ],
 
     content: content || "<p></p>",
@@ -110,7 +120,10 @@ export default function JournalRichTextEditor({
       | string
       | undefined;
 
-    const url = window.prompt("Enter the link URL", previousUrl ?? "https://");
+    const url = window.prompt(
+      "Enter the link URL",
+      previousUrl ?? "https://"
+    );
 
     if (url === null) return;
 
@@ -139,6 +152,8 @@ export default function JournalRichTextEditor({
       window.alert("Please enter a valid link URL.");
     }
   };
+
+  const insideTable = editor.isActive("table");
 
   return (
     <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
@@ -200,14 +215,14 @@ export default function JournalRichTextEditor({
 
         <ToolbarButton
           editor={editor}
-          label="• List"
+          label="Bullet list"
           active={editor.isActive("bulletList")}
           onClick={() => editor.chain().focus().toggleBulletList().run()}
         />
 
         <ToolbarButton
           editor={editor}
-          label="1. List"
+          label="Numbered list"
           active={editor.isActive("orderedList")}
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
         />
@@ -224,6 +239,57 @@ export default function JournalRichTextEditor({
           label="Unlink"
           disabled={!editor.isActive("link")}
           onClick={() => editor.chain().focus().unsetLink().run()}
+        />
+
+        <ToolbarButton
+          editor={editor}
+          label="Insert table"
+          onClick={() =>
+            editor
+              .chain()
+              .focus()
+              .insertTable({
+                rows: 3,
+                cols: 3,
+                withHeaderRow: true,
+              })
+              .run()
+          }
+        />
+
+        <ToolbarButton
+          editor={editor}
+          label="Add row"
+          disabled={!editor.can().addRowAfter()}
+          onClick={() => editor.chain().focus().addRowAfter().run()}
+        />
+
+        <ToolbarButton
+          editor={editor}
+          label="Delete row"
+          disabled={!editor.can().deleteRow()}
+          onClick={() => editor.chain().focus().deleteRow().run()}
+        />
+
+        <ToolbarButton
+          editor={editor}
+          label="Add column"
+          disabled={!editor.can().addColumnAfter()}
+          onClick={() => editor.chain().focus().addColumnAfter().run()}
+        />
+
+        <ToolbarButton
+          editor={editor}
+          label="Delete column"
+          disabled={!editor.can().deleteColumn()}
+          onClick={() => editor.chain().focus().deleteColumn().run()}
+        />
+
+        <ToolbarButton
+          editor={editor}
+          label="Delete table"
+          disabled={!insideTable}
+          onClick={() => editor.chain().focus().deleteTable().run()}
         />
 
         <ToolbarButton
@@ -245,7 +311,10 @@ export default function JournalRichTextEditor({
 
       <div className="border-t border-gray-200 px-5 py-3 dark:border-gray-700">
         <p className="text-xs text-gray-500">
-          Select text to format it. Use the toolbar to structure your article.
+          Select text to format it. Paste formatted content directly from
+          webpages or documents. For tables, place the cursor inside a cell
+          before adding or deleting rows and columns. Use Tab to move between
+          table cells.
         </p>
       </div>
     </div>

@@ -19,11 +19,19 @@ api.interceptors.request.use(
     if (!config.headers) config.headers = new AxiosHeaders();
 
     // Always send platform
-    config.headers.set("x-platform", "web");
+config.headers.set("x-platform", "web");
 
-    // No localStorage token injection — relies entirely on HttpOnly cookies
+// Allow Axios and the browser to set the multipart boundary for file uploads.
+if (
+  typeof FormData !== "undefined" &&
+  config.data instanceof FormData
+) {
+  config.headers.delete("Content-Type");
+}
 
-    return config;
+// No localStorage token injection — relies entirely on HttpOnly cookies
+
+return config;
   },
   (error) => Promise.reject(error)
 );

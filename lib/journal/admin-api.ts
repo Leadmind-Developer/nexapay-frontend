@@ -4,13 +4,18 @@ import api from "@/lib/api";
 import type {
   JournalArticle,
   JournalArticleListResponse,
-  JournalArticleResponse,
   JournalCategoriesResponse,
   JournalCategory,
   JournalContentType,
 } from "@/lib/journal/types";
 
 export type JournalStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
+
+export interface JournalAdminArticleResponse {
+  success: boolean;
+  article: JournalArticle;
+  message?: string;
+}
 
 export interface JournalAdminListParams {
   page?: number;
@@ -23,6 +28,7 @@ export interface JournalAdminListParams {
 export interface JournalCreatePayload {
   title: string;
   content: string;
+  slug?: string;
   contentType?: JournalContentType;
   categoryId?: string | null;
   excerpt?: string | null;
@@ -31,6 +37,11 @@ export interface JournalCreatePayload {
   authorName?: string | null;
   seoTitle?: string | null;
   seoDescription?: string | null;
+  focusKeyword?: string | null;
+  secondaryKeywords?: string[];
+  edition?: string | null;
+  country?: string | null;
+  researchDate?: string | null;
   isFeatured?: boolean;
 }
 
@@ -49,7 +60,7 @@ export interface JournalCategoryPayload {
 const BASE = "/journal/admin";
 
 export const JournalAdminAPI = {
-      uploadImage: (file: File) => {
+  uploadImage: (file: File) => {
     const formData = new FormData();
     formData.append("image", file);
 
@@ -64,12 +75,12 @@ export const JournalAdminAPI = {
       };
     }>(`${BASE}/upload-image`, formData);
   },
-  
+
   listArticles: (params: JournalAdminListParams = {}) =>
     api.get<JournalArticleListResponse>(`${BASE}/articles`, { params }),
 
   getArticle: (id: string) =>
-    api.get<JournalArticleResponse>(
+    api.get<JournalAdminArticleResponse>(
       `${BASE}/articles/${encodeURIComponent(id)}`
     ),
 

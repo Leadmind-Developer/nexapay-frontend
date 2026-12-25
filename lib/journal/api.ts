@@ -2,6 +2,7 @@
 
 import type {
   JournalArticleListResponse,
+  JournalArticleLookup,
   JournalArticleResponse,
   JournalCategoriesResponse,
   JournalListParams,
@@ -92,17 +93,40 @@ export async function getJournalArticles(
   );
 }
 
-export const getJournalArticle = cache(async (slug: string) => {
-  if (!slug.trim()) {
+export const getJournalArticle = cache(
+  async (slug: string): Promise<JournalArticleLookup> => {
+    if (!slug.trim()) {
+      return null;
+    }
+
+    const result = await journalFetch<JournalArticleResponse>(
+      `/${encodeURIComponent(slug)}`
+    );
+
+    if (!result?.success) {
+      return null;
+    }
+
+    if (
+      "redirectTo" in result &&
+      typeof result.redirectTo === "string"
+    ) {
+      return {
+        type: "redirect",
+        redirectTo: result.redirectTo,
+      };
+    }
+
+    if (result.article) {
+      return {
+        type: "article",
+        article: result.article,
+      };
+    }
+
     return null;
   }
-
-  const result = await journalFetch<JournalArticleResponse>(
-    `/${encodeURIComponent(slug)}`
-  );
-
-  return result?.success ? result.article : null;
-});
+);
 
 export async function getJournalCategories(): Promise<
   JournalCategoriesResponse | null

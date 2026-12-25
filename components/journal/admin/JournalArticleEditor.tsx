@@ -21,6 +21,12 @@ interface JournalArticleEditorProps {
 
 interface ArticleForm {
   title: string;
+  slug: string;
+  focusKeyword: string;
+  secondaryKeywords: string;
+  edition: string;
+  country: string;
+  researchDate: string;
   content: string;
   contentType: JournalContentType;
   categoryId: string;
@@ -35,6 +41,12 @@ interface ArticleForm {
 
 const initialForm: ArticleForm = {
   title: "",
+  slug: "",
+  focusKeyword: "",
+  secondaryKeywords: "",
+  edition: "",
+  country: "",
+  researchDate: "",
   content: "",
   contentType: "ARTICLE",
   categoryId: "",
@@ -53,12 +65,24 @@ const inputClass =
 const labelClass =
   "mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300";
 
+function suggestArticleSlug(value: string): string {
+  return value
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 180);
+}
+
 export default function JournalArticleEditor({
   articleId,
 }: JournalArticleEditorProps) {
   const router = useRouter();
 
   const [form, setForm] = useState<ArticleForm>(initialForm);
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [categories, setCategories] = useState<JournalCategory[]>([]);
   const [articleStatus, setArticleStatus] = useState<
     "DRAFT" | "PUBLISHED" | "ARCHIVED" | null
@@ -94,6 +118,12 @@ export default function JournalArticleEditor({
 
           setForm({
             title: article.title ?? "",
+            slug: article.slug ?? "",
+            focusKeyword: article.focusKeyword ?? "",
+            secondaryKeywords: (article.secondaryKeywords ?? []).join(", "),
+            edition: article.edition ?? "",
+            country: article.country ?? "",
+            researchDate: article.researchDate?.slice(0, 10) ?? "",
             content: article.content ?? "",
             contentType: article.contentType ?? "ARTICLE",
             categoryId: article.categoryId ?? "",
@@ -105,6 +135,8 @@ export default function JournalArticleEditor({
             seoDescription: article.seoDescription ?? "",
             isFeatured: article.isFeatured ?? false,
           });
+
+          setSlugManuallyEdited(true);
 
           setArticleStatus(article.status ?? null);
         }
@@ -218,6 +250,7 @@ export default function JournalArticleEditor({
     try {
       const payload = {
         title: form.title.trim(),
+        slug: form.slug.trim(),
         content: form.content,
         contentType: form.contentType,
         categoryId: form.categoryId || null,
@@ -230,6 +263,14 @@ export default function JournalArticleEditor({
         authorName: form.authorName.trim() || null,
         seoTitle: form.seoTitle.trim() || null,
         seoDescription: form.seoDescription.trim() || null,
+        focusKeyword: form.focusKeyword.trim() || null,
+        secondaryKeywords: form.secondaryKeywords
+          .split(",")
+          .map((keyword) => keyword.trim())
+          .filter(Boolean),
+        edition: form.edition.trim() || null,
+        country: form.country.trim() || null,
+        researchDate: form.researchDate || null,
         isFeatured: form.isFeatured,
       };
 
@@ -323,13 +364,40 @@ export default function JournalArticleEditor({
                 id="journal-title"
                 className={inputClass}
                 value={form.title}
-                onChange={(event) =>
-                  updateField("title", event.target.value)
+                onChange={(event) => {
+                  const title = event.target.value;
+                  updateField("title", title);
+
+                  if (!articleId && !slugManuallyEdited) {
+                    updateField("slug", suggestArticleSlug(title));
                 }
+              }}
                 placeholder="Enter an engaging article title"
                 maxLength={200}
                 required
               />
+            </div>
+
+                        <div>
+              <label className={labelClass} htmlFor="journal-slug">
+                Article URL slug
+              </label>
+              <input
+                id="journal-slug"
+                className={inputClass}
+                value={form.slug}
+                maxLength={180}
+                onChange={(event) => {
+                  setSlugManuallyEdited(true);
+                  updateField("slug", suggestArticleSlug(event.target.value));
+                }}
+                placeholder="article-url-slug"
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                URL: /journal/{form.slug || "article-slug"}. Changing a
+                published article's slug will preserve its previous URL
+                through a redirect.
+              </p>
             </div>
 
             <div>
@@ -402,6 +470,90 @@ export default function JournalArticleEditor({
               <p className="mt-1 text-xs text-gray-500">
                 {form.seoDescription.length}/160 characters
               </p>
+            </div>
+
+                        <div>
+              <label className={labelClass} htmlFor="journal-focus-keyword">
+                Focus keyword
+              </label>
+              <input
+                id="journal-focus-keyword"
+                className={inputClass}
+                maxLength={120}
+                value={form.focusKeyword}
+                onChange={(event) =>
+                  updateField("focusKeyword", event.target.value)
+                }
+                placeholder="Primary search keyword"
+              />
+            </div>
+
+            <div>
+              <label
+                className={labelClass}
+                htmlFor="journal-secondary-keywords"
+              >
+                Secondary keywords
+              </label>
+              <input
+                id="journal-secondary-keywords"
+                className={inputClass}
+                value={form.secondaryKeywords}
+                onChange={(event) =>
+                  updateField("secondaryKeywords", event.target.value)
+                }
+                placeholder="Keyword one, keyword two, keyword three"
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Separate keywords with commas.
+              </p>
+            </div>
+
+            <div>
+              <label className={labelClass} htmlFor="journal-edition">
+                Edition
+              </label>
+              <input
+                id="journal-edition"
+                className={inputClass}
+                maxLength={80}
+                value={form.edition}
+                onChange={(event) =>
+                  updateField("edition", event.target.value)
+                }
+                placeholder="e.g. December 2026"
+              />
+            </div>
+
+            <div>
+              <label className={labelClass} htmlFor="journal-country">
+                Country
+              </label>
+              <input
+                id="journal-country"
+                className={inputClass}
+                maxLength={80}
+                value={form.country}
+                onChange={(event) =>
+                  updateField("country", event.target.value)
+                }
+                placeholder="e.g. Nigeria"
+              />
+            </div>
+
+            <div>
+              <label className={labelClass} htmlFor="journal-research-date">
+                Research date
+              </label>
+              <input
+                id="journal-research-date"
+                type="date"
+                className={inputClass}
+                value={form.researchDate}
+                onChange={(event) =>
+                  updateField("researchDate", event.target.value)
+                }
+              />
             </div>
           </section>
         </div>

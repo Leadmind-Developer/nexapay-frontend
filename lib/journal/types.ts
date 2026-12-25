@@ -35,6 +35,11 @@ export interface JournalArticleSummary {
   authorName: string | null;
   seoTitle: string | null;
   seoDescription: string | null;
+  focusKeyword: string | null;
+  secondaryKeywords: string[];
+  edition: string | null;
+  country: string | null;
+  researchDate: string | null;
   isFeatured: boolean;
   viewCount: number;
   publishedAt: string | null;
@@ -52,10 +57,26 @@ export interface JournalArticleListResponse {
   pagination: JournalPagination;
 }
 
-export interface JournalArticleResponse {
-  success: boolean;
-  article: JournalArticle;
-}
+export type JournalArticleResponse =
+  | {
+      success: true;
+      article: JournalArticle;
+      redirectTo?: never;
+    }
+  | {
+      success: true;
+      redirectTo: string;
+      article?: never;
+    }
+  | {
+      success: false;
+      message?: string;
+    };
+
+export type JournalArticleLookup =
+  | { type: "article"; article: JournalArticle }
+  | { type: "redirect"; redirectTo: string }
+  | null;
 
 export interface JournalCategoriesResponse {
   success: boolean;

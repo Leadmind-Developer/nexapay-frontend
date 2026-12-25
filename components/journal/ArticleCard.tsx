@@ -12,6 +12,8 @@ const ALLOWED_IMAGE_HOSTS = new Set([
   "res.cloudinary.com",
   "images.unsplash.com",
   "cdn.nexa.com.ng",
+  "thetechtrep.com",
+  "www.thetechtrep.com",
 ]);
 
 function getSafeImageUrl(value: string | null): string | null {

@@ -1,3 +1,4 @@
+
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
@@ -14,6 +15,14 @@ const nextConfig: NextConfig = {
       {
         protocol: "https",
         hostname: "cdn.nexa.com.ng",
+      },
+      {
+        protocol: "https",
+        hostname: "thetechtrep.com",
+      },
+      {
+        protocol: "https",
+        hostname: "www.thetechtrep.com",
       },
     ],
   },

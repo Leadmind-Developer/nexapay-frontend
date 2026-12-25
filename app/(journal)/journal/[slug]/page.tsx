@@ -1,7 +1,7 @@
 ﻿import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { getJournalArticle } from "@/lib/journal/api";
 import { sanitizeJournalHtml } from "@/lib/journal/sanitize";
@@ -12,6 +12,8 @@ const ALLOWED_IMAGE_HOSTS = new Set([
   "res.cloudinary.com",
   "images.unsplash.com",
   "cdn.nexa.com.ng",
+  "thetechtrep.com",
+  "www.thetechtrep.com",
 ]);
 
 interface ArticlePageProps {
@@ -75,9 +77,9 @@ export async function generateMetadata({
   params,
 }: ArticlePageProps): Promise<Metadata> {
   const { slug } = await params;
-  const article = await getJournalArticle(slug);
+  const result = await getJournalArticle(slug);
 
-  if (!article) {
+  if (!result) {
     return {
       title: "Article Not Found",
       robots: {
@@ -86,6 +88,23 @@ export async function generateMetadata({
       },
     };
   }
+
+  if (result.type === "redirect") {
+    return {
+      title: "Article Moved",
+      alternates: {
+        canonical: `${SITE_URL}/journal/${encodeURIComponent(
+          result.redirectTo
+        )}`,
+      },
+      robots: {
+        index: false,
+        follow: true,
+      },
+    };
+  }
+
+  const article = result.article;
 
   const title = article.seoTitle?.trim() || article.title;
   const description =
@@ -134,11 +153,17 @@ export default async function JournalArticlePage({
   params,
 }: ArticlePageProps) {
   const { slug } = await params;
-  const article = await getJournalArticle(slug);
+  const result = await getJournalArticle(slug);
 
-  if (!article) {
+  if (!result) {
     notFound();
   }
+
+  if (result.type === "redirect") {
+    redirect(`/journal/${encodeURIComponent(result.redirectTo)}`);
+  }
+
+  const article = result.article;
 
   const imageUrl = getSafeImageUrl(article.featuredImage);
   const publishedDate = formatPublishedDate(
