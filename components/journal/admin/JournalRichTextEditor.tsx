@@ -1,27 +1,48 @@
 
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Underline from "@tiptap/extension-underline";
+import Image from "@tiptap/extension-image";
 import { TableKit } from "@tiptap/extension-table";
+
+import { JournalAdminAPI } from "@/lib/journal/admin-api";
 
 interface JournalRichTextEditorProps {
   content: string;
   onChange: (html: string) => void;
 }
 
+type EditorMode = "visual" | "code";
+
+function removeEmptyHeadings(html: string): string {
+  if (typeof window === "undefined") return html;
+
+  const document = new DOMParser().parseFromString(html, "text/html");
+
+  document.querySelectorAll("h1, h2, h3, h4, h5, h6").forEach((heading) => {
+    const text = (heading.textContent ?? "")
+      .replace(/\u00a0/g, " ")
+      .trim();
+
+    if (!text && !heading.querySelector("img")) {
+      heading.remove();
+    }
+  });
+
+  return document.body.innerHTML;
+}
+
 function ToolbarButton({
-  editor,
   label,
   active,
   disabled,
   onClick,
 }: {
-  editor: Editor;
   label: string;
   active?: boolean;
   disabled?: boolean;
@@ -50,6 +71,12 @@ export default function JournalRichTextEditor({
   content,
   onChange,
 }: JournalRichTextEditorProps) {
+  const [mode, setMode] = useState<EditorMode>("visual");
+  const [sourceHtml, setSourceHtml] = useState(content || "<p></p>");
+  const [uploadingInlineImage, setUploadingInlineImage] = useState(false);
+
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
   const editor = useEditor({
     immediatelyRender: false,
 
@@ -66,6 +93,11 @@ export default function JournalRichTextEditor({
       }),
 
       Underline,
+
+      Image.configure({
+        inline: false,
+        allowBase64: false,
+      }),
 
       TableKit.configure({
         table: {
@@ -89,23 +121,29 @@ export default function JournalRichTextEditor({
     },
 
     onUpdate: ({ editor }) => {
-      onChange(editor.getHTML());
+      const html = editor.getHTML();
+      onChange(html);
     },
   });
 
-  // Synchronize content when loading an existing article.
+  // Synchronize externally loaded content without overwriting Code mode edits.
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || mode === "code") return;
 
-    const currentContent = editor.getHTML();
     const nextContent = content || "<p></p>";
 
-    if (currentContent !== nextContent) {
+    if (editor.getHTML() !== nextContent) {
       editor.commands.setContent(nextContent, {
         emitUpdate: false,
       });
     }
-  }, [editor, content]);
+  }, [editor, content, mode]);
+
+  useEffect(() => {
+    if (mode === "code") {
+      setSourceHtml(content || "<p></p>");
+    }
+  }, [content, mode]);
 
   if (!editor) {
     return (
@@ -115,8 +153,32 @@ export default function JournalRichTextEditor({
     );
   }
 
-  const setLink = () => {
-    const previousUrl = editor.getAttributes("link").href as
+  function switchToCode() {
+    setSourceHtml(editor!.getHTML());
+    setMode("code");
+  }
+
+  function switchToVisual() {
+    const cleanedHtml = removeEmptyHeadings(sourceHtml);
+
+    editor!.commands.setContent(cleanedHtml, {
+      emitUpdate: false,
+    });
+
+    const normalizedHtml = editor!.getHTML();
+
+    setSourceHtml(normalizedHtml);
+    onChange(normalizedHtml);
+    setMode("visual");
+  }
+
+  function updateSource(value: string) {
+    setSourceHtml(value);
+    onChange(value);
+  }
+
+  function setLink() {
+    const previousUrl = editor!.getAttributes("link").href as
       | string
       | undefined;
 
@@ -130,7 +192,12 @@ export default function JournalRichTextEditor({
     const trimmedUrl = url.trim();
 
     if (!trimmedUrl) {
-      editor.chain().focus().extendMarkRange("link").unsetLink().run();
+      editor!
+        .chain()
+        .focus()
+        .extendMarkRange("link")
+        .unsetLink()
+        .run();
       return;
     }
 
@@ -142,7 +209,7 @@ export default function JournalRichTextEditor({
         return;
       }
 
-      editor
+      editor!
         .chain()
         .focus()
         .extendMarkRange("link")
@@ -151,170 +218,307 @@ export default function JournalRichTextEditor({
     } catch {
       window.alert("Please enter a valid link URL.");
     }
-  };
+  }
+
+  async function handleInlineImageUpload(
+    event: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+
+    if (!file) return;
+
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+    if (!allowedTypes.includes(file.type)) {
+      window.alert("Please select a JPEG, PNG or WebP image.");
+      input.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      window.alert("Image must not exceed 5 MB.");
+      input.value = "";
+      return;
+    }
+
+    setUploadingInlineImage(true);
+
+    try {
+      const response = await JournalAdminAPI.uploadImage(file);
+      const imageUrl = response.data.image.url;
+
+      const altText = window.prompt(
+        "Enter descriptive alt text for this image:",
+        file.name.replace(/\.[^.]+$/, "").replace(/[-_]/g, " ")
+      );
+
+      if (altText === null) return;
+
+      const caption = window.prompt(
+        "Enter an optional image caption. Leave blank for no caption:",
+        ""
+      );
+
+      if (caption === null) return;
+
+      const chain = editor!.chain().focus().insertContent({
+        type: "image",
+        attrs: {
+          src: imageUrl,
+          alt: altText.trim(),
+          title: altText.trim() || null,
+        },
+      });
+
+      if (caption.trim()) {
+        chain.insertContent({
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: caption.trim(),
+              marks: [{ type: "italic" }],
+            },
+          ],
+        });
+      }
+
+      chain.run();
+    } catch (error) {
+      console.error("Inline Journal image upload failed:", error);
+      window.alert("Image upload failed. Please try again.");
+    } finally {
+      setUploadingInlineImage(false);
+      input.value = "";
+    }
+  }
 
   const insideTable = editor.isActive("table");
 
   return (
     <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
-      <div className="flex flex-wrap gap-2 border-b border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
-        <ToolbarButton
-          editor={editor}
-          label="H1"
-          active={editor.isActive("heading", { level: 1 })}
-          onClick={() =>
-            editor.chain().focus().toggleHeading({ level: 1 }).run()
-          }
-        />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
+        <div className="flex flex-wrap gap-2">
+          <ToolbarButton
+            label="Visual"
+            active={mode === "visual"}
+            onClick={() => {
+              if (mode === "code") switchToVisual();
+            }}
+          />
 
-        <ToolbarButton
-          editor={editor}
-          label="H2"
-          active={editor.isActive("heading", { level: 2 })}
-          onClick={() =>
-            editor.chain().focus().toggleHeading({ level: 2 }).run()
-          }
-        />
+          <ToolbarButton
+            label="Code"
+            active={mode === "code"}
+            onClick={() => {
+              if (mode === "visual") switchToCode();
+            }}
+          />
+        </div>
 
-        <ToolbarButton
-          editor={editor}
-          label="H3"
-          active={editor.isActive("heading", { level: 3 })}
-          onClick={() =>
-            editor.chain().focus().toggleHeading({ level: 3 }).run()
-          }
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="B"
-          active={editor.isActive("bold")}
-          onClick={() => editor.chain().focus().toggleBold().run()}
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="I"
-          active={editor.isActive("italic")}
-          onClick={() => editor.chain().focus().toggleItalic().run()}
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="U"
-          active={editor.isActive("underline")}
-          onClick={() => editor.chain().focus().toggleUnderline().run()}
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="Quote"
-          active={editor.isActive("blockquote")}
-          onClick={() => editor.chain().focus().toggleBlockquote().run()}
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="Bullet list"
-          active={editor.isActive("bulletList")}
-          onClick={() => editor.chain().focus().toggleBulletList().run()}
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="Numbered list"
-          active={editor.isActive("orderedList")}
-          onClick={() => editor.chain().focus().toggleOrderedList().run()}
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="Link"
-          active={editor.isActive("link")}
-          onClick={setLink}
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="Unlink"
-          disabled={!editor.isActive("link")}
-          onClick={() => editor.chain().focus().unsetLink().run()}
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="Insert table"
-          onClick={() =>
-            editor
-              .chain()
-              .focus()
-              .insertTable({
-                rows: 3,
-                cols: 3,
-                withHeaderRow: true,
-              })
-              .run()
-          }
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="Add row"
-          disabled={!editor.can().addRowAfter()}
-          onClick={() => editor.chain().focus().addRowAfter().run()}
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="Delete row"
-          disabled={!editor.can().deleteRow()}
-          onClick={() => editor.chain().focus().deleteRow().run()}
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="Add column"
-          disabled={!editor.can().addColumnAfter()}
-          onClick={() => editor.chain().focus().addColumnAfter().run()}
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="Delete column"
-          disabled={!editor.can().deleteColumn()}
-          onClick={() => editor.chain().focus().deleteColumn().run()}
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="Delete table"
-          disabled={!insideTable}
-          onClick={() => editor.chain().focus().deleteTable().run()}
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="Undo"
-          disabled={!editor.can().undo()}
-          onClick={() => editor.chain().focus().undo().run()}
-        />
-
-        <ToolbarButton
-          editor={editor}
-          label="Redo"
-          disabled={!editor.can().redo()}
-          onClick={() => editor.chain().focus().redo().run()}
-        />
+        <span className="text-xs text-gray-500">
+          {mode === "visual" ? "Visual editor" : "HTML source editor"}
+        </span>
       </div>
 
-      <EditorContent editor={editor} />
+      {mode === "visual" ? (
+        <>
+          <div className="flex flex-wrap gap-2 border-b border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900">
+            <ToolbarButton
+              label="H1"
+              active={editor.isActive("heading", { level: 1 })}
+              onClick={() =>
+                editor.chain().focus().toggleHeading({ level: 1 }).run()
+              }
+            />
+
+            <ToolbarButton
+              label="H2"
+              active={editor.isActive("heading", { level: 2 })}
+              onClick={() =>
+                editor.chain().focus().toggleHeading({ level: 2 }).run()
+              }
+            />
+
+            <ToolbarButton
+              label="H3"
+              active={editor.isActive("heading", { level: 3 })}
+              onClick={() =>
+                editor.chain().focus().toggleHeading({ level: 3 }).run()
+              }
+            />
+
+            <ToolbarButton
+              label="H4"
+              active={editor.isActive("heading", { level: 4 })}
+              onClick={() =>
+                editor.chain().focus().toggleHeading({ level: 4 }).run()
+              }
+            />
+
+            <ToolbarButton
+              label="H5"
+              active={editor.isActive("heading", { level: 5 })}
+              onClick={() =>
+                editor.chain().focus().toggleHeading({ level: 5 }).run()
+              }
+            />
+
+            <ToolbarButton
+              label="H6"
+              active={editor.isActive("heading", { level: 6 })}
+              onClick={() =>
+                editor.chain().focus().toggleHeading({ level: 6 }).run()
+              }
+            />
+
+            <ToolbarButton
+              label="B"
+              active={editor.isActive("bold")}
+              onClick={() => editor.chain().focus().toggleBold().run()}
+            />
+
+            <ToolbarButton
+              label="I"
+              active={editor.isActive("italic")}
+              onClick={() => editor.chain().focus().toggleItalic().run()}
+            />
+
+            <ToolbarButton
+              label="U"
+              active={editor.isActive("underline")}
+              onClick={() => editor.chain().focus().toggleUnderline().run()}
+            />
+
+            <ToolbarButton
+              label="Quote"
+              active={editor.isActive("blockquote")}
+              onClick={() => editor.chain().focus().toggleBlockquote().run()}
+            />
+
+            <ToolbarButton
+              label="Bullet list"
+              active={editor.isActive("bulletList")}
+              onClick={() => editor.chain().focus().toggleBulletList().run()}
+            />
+
+            <ToolbarButton
+              label="Numbered list"
+              active={editor.isActive("orderedList")}
+              onClick={() => editor.chain().focus().toggleOrderedList().run()}
+            />
+
+            <ToolbarButton
+              label="Link"
+              active={editor.isActive("link")}
+              onClick={setLink}
+            />
+
+            <ToolbarButton
+              label="Unlink"
+              disabled={!editor.isActive("link")}
+              onClick={() => editor.chain().focus().unsetLink().run()}
+            />
+
+            <ToolbarButton
+              label={uploadingInlineImage ? "Uploading..." : "Insert image"}
+              disabled={uploadingInlineImage}
+              onClick={() => imageInputRef.current?.click()}
+            />
+
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={handleInlineImageUpload}
+            />
+
+            <ToolbarButton
+              label="Insert table"
+              onClick={() =>
+                editor
+                  .chain()
+                  .focus()
+                  .insertTable({
+                    rows: 3,
+                    cols: 3,
+                    withHeaderRow: true,
+                  })
+                  .run()
+              }
+            />
+
+            <ToolbarButton
+              label="Add row"
+              disabled={!editor.can().addRowAfter()}
+              onClick={() => editor.chain().focus().addRowAfter().run()}
+            />
+
+            <ToolbarButton
+              label="Delete row"
+              disabled={!editor.can().deleteRow()}
+              onClick={() => editor.chain().focus().deleteRow().run()}
+            />
+
+            <ToolbarButton
+              label="Add column"
+              disabled={!editor.can().addColumnAfter()}
+              onClick={() => editor.chain().focus().addColumnAfter().run()}
+            />
+
+            <ToolbarButton
+              label="Delete column"
+              disabled={!editor.can().deleteColumn()}
+              onClick={() => editor.chain().focus().deleteColumn().run()}
+            />
+
+            <ToolbarButton
+              label="Delete table"
+              disabled={!insideTable}
+              onClick={() => editor.chain().focus().deleteTable().run()}
+            />
+
+            <ToolbarButton
+              label="Undo"
+              disabled={!editor.can().undo()}
+              onClick={() => editor.chain().focus().undo().run()}
+            />
+
+            <ToolbarButton
+              label="Redo"
+              disabled={!editor.can().redo()}
+              onClick={() => editor.chain().focus().redo().run()}
+            />
+          </div>
+
+          <EditorContent editor={editor} />
+        </>
+      ) : (
+        <div className="p-3">
+          <textarea
+            aria-label="Journal article HTML source"
+            spellCheck={false}
+            value={sourceHtml}
+            onChange={(event) => updateSource(event.target.value)}
+            className="min-h-[520px] w-full resize-y rounded-lg border border-gray-200 bg-[#17172b] p-4 font-mono text-sm leading-6 text-green-300 outline-none focus:border-[#39358c] dark:border-gray-700"
+            placeholder="<p>Write your article HTML here...</p>"
+          />
+
+          <p className="mt-2 text-xs text-gray-500">
+            Edit the article HTML directly. Switch to Visual to parse and
+            preview your changes. Unsupported or unsafe HTML is subject to
+            the Journal sanitization rules when saved.
+          </p>
+        </div>
+      )}
 
       <div className="border-t border-gray-200 px-5 py-3 dark:border-gray-700">
         <p className="text-xs text-gray-500">
-          Select text to format it. Paste formatted content directly from
-          webpages or documents. For tables, place the cursor inside a cell
-          before adding or deleting rows and columns. Use Tab to move between
-          table cells.
+          {mode === "visual"
+            ? "Write and format your article visually. You can also paste formatted content from webpages or documents. Use Code to edit the HTML directly."
+            : "You are editing the HTML source. Switch to Visual to preview the rendered article and continue writing with the formatting toolbar."}
         </p>
       </div>
     </div>

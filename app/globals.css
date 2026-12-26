@@ -304,4 +304,49 @@ body {
   pointer-events: none;
 }
 
+.journal-editor-content h4 {
+  font-size: 1.125rem;
+  font-weight: 650;
+  line-height: 1.4;
+  margin: 1.25rem 0 0.75rem;
+}
+
+.journal-editor-content h5 {
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.4;
+  margin: 1.15rem 0 0.65rem;
+}
+
+.journal-editor-content h6 {
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 1rem 0 0.6rem;
+}
+
+.journal-editor-content img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.5rem auto;
+  border-radius: 0.75rem;
+}
+
+.journal-editor-content figure {
+  margin: 1.5rem 0;
+}
+
+.journal-editor-content table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.journal-editor-content th,
+.journal-editor-content td {
+  border: 1px solid #e5e7eb;
+  padding: 0.75rem;
+  vertical-align: top;
+}
+
 

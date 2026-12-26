@@ -301,9 +301,16 @@ export default function JournalAdminDashboard() {
                   {articles.map((article) => (
                     <tr key={article.id}>
                       <td className="max-w-[280px] px-5 py-4">
-                        <p className="truncate font-semibold text-gray-900 dark:text-white">
-                          {article.title}
-                        </p>
+                        <Link
+                          href={
+                            article.status === "PUBLISHED"
+                              ? `/journal/${encodeURIComponent(article.slug)}`
+                              : `/admin/journal/${article.id}/edit`
+                            }
+                            className="truncate font-semibold text-gray-900 hover:text-[#39358c] hover:underline dark:text-white"
+                            >
+                            {article.title}
+                        </Link>
                         <p className="mt-1 truncate text-xs text-gray-500">
                           /{article.slug}
                         </p>
