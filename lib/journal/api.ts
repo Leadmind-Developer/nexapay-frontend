@@ -128,11 +128,29 @@ export const getJournalArticle = cache(
   }
 );
 
-export async function getJournalCategories(): Promise<
-  JournalCategoriesResponse | null
-> {
-  return journalFetch<JournalCategoriesResponse>("/categories");
-}
+export const getJournalCategories = cache(
+  async (): Promise<JournalCategoriesResponse | null> => {
+    return journalFetch<JournalCategoriesResponse>("/categories");
+  }
+);
+
+export const getJournalCategory = cache(
+  async (slug: string) => {
+    if (!slug.trim()) {
+      return null;
+    }
+
+    const result = await getJournalCategories();
+
+    if (!result?.success || !Array.isArray(result.categories)) {
+      return null;
+    }
+
+    return (
+      result.categories.find((category) => category.slug === slug) ?? null
+    );
+  }
+);
 
 export async function getJournalSitemap(): Promise<
   JournalSitemapArticle[]

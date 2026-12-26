@@ -1,45 +1,26 @@
 ﻿import Link from "next/link";
 
 import ArticleCard from "@/components/journal/ArticleCard";
-import { getJournalArticles } from "@/lib/journal/api";
+import {
+  getJournalArticles,
+  getJournalCategories,
+} from "@/lib/journal/api";
 
-const editorialCategories = [
-  {
-    name: "Event Guides",
-    slug: "event-guides",
-    description:
-      "Discover events, explore destinations and find practical guidance for memorable experiences.",
-    number: "01",
-  },
-  {
-    name: "Culture & Heritage",
-    slug: "culture-heritage",
-    description:
-      "Explore Nigeria's festivals, traditions, history, people and cultural destinations.",
-    number: "02",
-  },
-  {
-    name: "Industry Insights",
-    slug: "industry-insights",
-    description:
-      "Perspectives on entertainment, events, technology and the creative economy.",
-    number: "03",
-  },
-  {
-    name: "Event Previews",
-    slug: "event-previews",
-    description:
-      "Get informed about upcoming concerts, festivals, conferences and experiences.",
-    number: "04",
-  },
-  {
-    name: "Event Recaps",
-    slug: "event-recaps",
-    description:
-      "Revisit memorable gatherings through highlights, reviews and stories.",
-    number: "05",
-  },
-];
+const [latestResult, featuredResult, categoriesResult] =
+  await Promise.all([
+    getJournalArticles({
+      page: 1,
+      limit: 7,
+      sort: "newest",
+    }),
+    getJournalArticles({
+      page: 1,
+      limit: 1,
+      featured: true,
+      sort: "newest",
+    }),
+    getJournalCategories(),
+  ]);
 
 export default async function JournalHomePage() {
   const [latestResult, featuredResult] = await Promise.all([
@@ -65,6 +46,12 @@ export default async function JournalHomePage() {
     featuredResult?.success && Array.isArray(featuredResult.articles)
       ? featuredResult.articles
       : [];
+
+  const categories =
+  categoriesResult?.success &&
+  Array.isArray(categoriesResult.categories)
+    ? categoriesResult.categories
+    : [];
 
   const leadArticle =
     featuredArticles[0] ??
@@ -225,7 +212,7 @@ export default async function JournalHomePage() {
           </p>
 
           <h2 className="mt-3 text-3xl font-bold tracking-tight text-[#17172b] sm:text-4xl">
-            Stories across five perspectives.
+            Stories across our coverage.
           </h2>
 
           <p className="mt-4 text-sm leading-7 text-gray-600 sm:text-base">
@@ -234,33 +221,32 @@ export default async function JournalHomePage() {
           </p>
         </div>
 
-        <div className="mt-10 grid grid-cols-1 gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
-          {editorialCategories.map((category) => (
-            <Link
-              key={category.slug}
-              href={`/journal/category/${category.slug}`}
-              className="group border-t border-gray-200 py-7 transition hover:border-[#39358c]"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold tracking-widest text-[#39358c]">
-                  {category.number}
-                </span>
+        {categories.map((category, index) => (
+  <Link
+    key={category.id}
+    href={`/journal/category/${category.slug}`}
+    className="group border-t border-gray-200 py-7 transition hover:border-[#39358c]"
+  >
+    <div className="flex items-center justify-between">
+      <span className="text-xs font-bold tracking-widest text-[#39358c]">
+        {String(index + 1).padStart(2, "0")}
+      </span>
 
-                <span className="text-xl text-gray-400 transition group-hover:translate-x-1 group-hover:text-[#39358c]">
-                  →
-                </span>
-              </div>
+      <span className="text-xl text-gray-400 transition group-hover:translate-x-1 group-hover:text-[#39358c]">
+        →
+      </span>
+    </div>
 
-              <h3 className="mt-5 text-xl font-bold tracking-tight text-[#17172b] transition group-hover:text-[#39358c]">
-                {category.name}
-              </h3>
+    <h3 className="mt-5 text-xl font-bold tracking-tight text-[#17172b] transition group-hover:text-[#39358c]">
+      {category.name}
+    </h3>
 
-              <p className="mt-3 text-sm leading-7 text-gray-600">
-                {category.description}
-              </p>
-            </Link>
-          ))}
-        </div>
+    <p className="mt-3 text-sm leading-7 text-gray-600">
+      {category.description ||
+        "Explore the latest stories, insights and experiences in this section."}
+    </p>
+  </Link>
+))}
       </section>
 
       {/* Events marketplace promotion */}

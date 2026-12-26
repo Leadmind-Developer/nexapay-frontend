@@ -1,52 +1,17 @@
-﻿import type { Metadata } from "next";
+﻿
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import ArticleCard from "@/components/journal/ArticleCard";
-import { getJournalArticles } from "@/lib/journal/api";
+import {
+  getJournalArticles,
+  getJournalCategories,
+  getJournalCategory,
+} from "@/lib/journal/api";
 
 const SITE_URL = "https://nexa.com.ng";
 const PAGE_SIZE = 12;
-
-const editorialCategories = {
-  "event-guides": {
-    name: "Event Guides",
-    description:
-      "Discover events, explore destinations and find practical guidance for memorable experiences.",
-    introduction:
-      "Find practical advice, useful recommendations and inspiration for discovering events, planning experiences and making the most of every occasion.",
-  },
-  "culture-heritage": {
-    name: "Culture & Heritage",
-    description:
-      "Explore Nigeria's festivals, traditions, history, people and cultural destinations.",
-    introduction:
-      "Discover the traditions, festivals, historical landmarks, people and cultural experiences that shape Nigeria and its communities.",
-  },
-  "industry-insights": {
-    name: "Industry Insights",
-    description:
-      "Perspectives on entertainment, events, technology and the creative economy.",
-    introduction:
-      "Explore ideas, developments and perspectives shaping Nigeria's events, entertainment, technology and creative industries.",
-  },
-  "event-previews": {
-    name: "Event Previews",
-    description:
-      "Get informed about upcoming concerts, festivals, conferences and experiences.",
-    introduction:
-      "Explore previews of upcoming concerts, festivals, conferences and other experiences worth looking forward to.",
-  },
-  "event-recaps": {
-    name: "Event Recaps",
-    description:
-      "Revisit memorable gatherings through highlights, reviews and stories.",
-    introduction:
-      "Relive memorable gatherings through event highlights, reviews, photographs and stories about the experiences that brought people together.",
-  },
-} as const;
-
-type CategorySlug = keyof typeof editorialCategories;
 
 interface CategoryPageProps {
   params: Promise<{
@@ -55,16 +20,6 @@ interface CategoryPageProps {
   searchParams: Promise<{
     page?: string | string[];
   }>;
-}
-
-function getCategory(slug: string) {
-  if (
-    !Object.prototype.hasOwnProperty.call(editorialCategories, slug)
-  ) {
-    return null;
-  }
-
-  return editorialCategories[slug as CategorySlug];
 }
 
 function getPageNumber(value: string | string[] | undefined): number {
@@ -83,7 +38,7 @@ export async function generateMetadata({
   params,
 }: CategoryPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const category = getCategory(slug);
+  const category = await getJournalCategory(slug);
 
   if (!category) {
     return {
@@ -96,7 +51,10 @@ export async function generateMetadata({
   }
 
   const title = `${category.name} | Nexa Events Journal`;
-  const description = category.description;
+  const description =
+    category.description?.trim() ||
+    `Explore the latest stories and experiences in ${category.name}.`;
+
   const canonicalUrl = `${SITE_URL}/journal/category/${slug}`;
 
   return {
@@ -130,11 +88,26 @@ export default async function JournalCategoryPage({
     searchParams,
   ]);
 
-  const category = getCategory(slug);
+  const [category, categoriesResult] = await Promise.all([
+    getJournalCategory(slug),
+    getJournalCategories(),
+  ]);
 
   if (!category) {
     notFound();
   }
+
+  const otherCategories =
+    categoriesResult?.success &&
+    Array.isArray(categoriesResult.categories)
+      ? categoriesResult.categories.filter(
+          (item) => item.slug !== slug
+        )
+      : [];
+
+  const categoryDescription =
+    category.description?.trim() ||
+    `Explore the latest stories, insights and experiences in ${category.name}.`;
 
   const currentPage = getPageNumber(query.page);
 
@@ -146,12 +119,14 @@ export default async function JournalCategoryPage({
   });
 
   const requestSucceeded = result?.success === true;
+
   const articles =
     requestSucceeded && Array.isArray(result.articles)
       ? result.articles
       : [];
 
   const pagination = result?.pagination;
+
   const totalPages =
     pagination && Number.isSafeInteger(pagination.totalPages)
       ? Math.max(0, pagination.totalPages)
@@ -183,7 +158,9 @@ export default async function JournalCategoryPage({
             >
               Journal
             </Link>
+
             <span aria-hidden="true">/</span>
+
             <span className="font-semibold text-[#39358c]">
               {category.name}
             </span>
@@ -199,7 +176,7 @@ export default async function JournalCategoryPage({
             </h1>
 
             <p className="mt-6 text-base leading-8 text-gray-600 sm:text-lg">
-              {category.introduction}
+              {categoryDescription}
             </p>
           </div>
 
@@ -311,27 +288,27 @@ export default async function JournalCategoryPage({
       </section>
 
       {/* Other editorial categories */}
-      <section className="border-t border-gray-200 bg-[#fafafa]">
-        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-          <h2 className="text-xl font-bold text-[#17172b]">
-            Explore other topics
-          </h2>
+      {otherCategories.length > 0 && (
+        <section className="border-t border-gray-200 bg-[#fafafa]">
+          <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+            <h2 className="text-xl font-bold text-[#17172b]">
+              Explore other topics
+            </h2>
 
-          <div className="mt-6 flex flex-wrap gap-3">
-            {Object.entries(editorialCategories)
-              .filter(([categorySlug]) => categorySlug !== slug)
-              .map(([categorySlug, item]) => (
+            <div className="mt-6 flex flex-wrap gap-3">
+              {otherCategories.map((item) => (
                 <Link
-                  key={categorySlug}
-                  href={`/journal/category/${categorySlug}`}
+                  key={item.id}
+                  href={`/journal/category/${item.slug}`}
                   className="rounded-full border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 transition hover:border-[#39358c] hover:text-[#39358c]"
                 >
                   {item.name}
                 </Link>
               ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
     </div>
   );
 }
