@@ -307,7 +307,8 @@ export default function JournalAdminDashboard() {
                               ? `/journal/${encodeURIComponent(article.slug)}`
                               : `/admin/journal/${article.id}/edit`
                             }
-                            className="truncate font-semibold text-gray-900 hover:text-[#39358c] hover:underline dark:text-white"
+                            className="block w-full max-w-[280px] truncate font-semibold text-gray-900 hover:text-[#39358c]
+                            hover:underline dark:text-white"
                             >
                             {article.title}
                         </Link>
