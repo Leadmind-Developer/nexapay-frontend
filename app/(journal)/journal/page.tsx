@@ -1,41 +1,28 @@
 ﻿import Link from "next/link";
 
 import ArticleCard from "@/components/journal/ArticleCard";
+import FeaturedStoriesCarousel from "@/components/journal/FeaturedStoriesCarousel";
 import {
   getJournalArticles,
   getJournalCategories,
 } from "@/lib/journal/api";
 
-const [latestResult, featuredResult, categoriesResult] =
-  await Promise.all([
-    getJournalArticles({
-      page: 1,
-      limit: 7,
-      sort: "newest",
-    }),
-    getJournalArticles({
-      page: 1,
-      limit: 1,
-      featured: true,
-      sort: "newest",
-    }),
-    getJournalCategories(),
-  ]);
-
 export default async function JournalHomePage() {
-  const [latestResult, featuredResult] = await Promise.all([
-    getJournalArticles({
-      page: 1,
-      limit: 7,
-      sort: "newest",
-    }),
-    getJournalArticles({
-      page: 1,
-      limit: 1,
-      featured: true,
-      sort: "newest",
-    }),
-  ]);
+  const [latestResult, featuredResult, categoriesResult] =
+    await Promise.all([
+      getJournalArticles({
+        page: 1,
+        limit: 7,
+        sort: "newest",
+      }),
+      getJournalArticles({
+        page: 1,
+        limit: 10,
+        featured: true,
+        sort: "newest",
+      }),
+      getJournalCategories(),
+    ]);
 
   const latestArticles =
     latestResult?.success && Array.isArray(latestResult.articles)
@@ -48,26 +35,33 @@ export default async function JournalHomePage() {
       : [];
 
   const categories =
-  categoriesResult?.success &&
-  Array.isArray(categoriesResult.categories)
-    ? categoriesResult.categories
-    : [];
+    categoriesResult?.success &&
+    Array.isArray(categoriesResult.categories)
+      ? categoriesResult.categories
+      : [];
 
-  const leadArticle =
-    featuredArticles[0] ??
-    latestArticles.find((article) => article.isFeatured) ??
-    latestArticles[0] ??
-    null;
+  const fallbackFeaturedArticles = latestArticles.filter(
+    (article) => article.isFeatured
+  );
+
+  const carouselArticles =
+    featuredArticles.length > 0
+      ? featuredArticles
+      : fallbackFeaturedArticles.length > 0
+        ? fallbackFeaturedArticles
+        : latestArticles.slice(0, 1);
+
+  const featuredArticleIds = new Set(
+    carouselArticles.map((article) => article.id)
+  );
 
   const remainingArticles = latestArticles
-    .filter((article) => article.id !== leadArticle?.id)
+    .filter((article) => !featuredArticleIds.has(article.id))
     .slice(0, 6);
 
-  const hasArticles = Boolean(leadArticle);
+  const hasArticles = carouselArticles.length > 0;
 
-  const journalAvailable =
-    latestResult?.success === true &&
-    featuredResult?.success === true;
+  const journalAvailable = latestResult?.success === true;
 
   return (
     <div className="bg-white">
@@ -116,25 +110,32 @@ export default async function JournalHomePage() {
         </div>
       </section>
 
-      {/* Featured story */}
-      {hasArticles && leadArticle && (
-        <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-          <div className="mb-8 flex items-end justify-between gap-4">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#39358c]">
-                {leadArticle.isFeatured ? "Editor's selection" : "The latest"}
-              </p>
+      {/* Featured stories */}
+{hasArticles && (
+  <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+    <div className="mb-8">
+      <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#39358c]">
+        {carouselArticles.some((article) => article.isFeatured)
+          ? "Editor's selection"
+          : "The latest"}
+      </p>
 
-              <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#17172b] sm:text-3xl">
-                Featured Story
-              </h2>
-            </div>
-           
-          </div>
+      <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#17172b] sm:text-3xl">
+        Featured Stories
+      </h2>
+    </div>
 
-          <ArticleCard article={leadArticle} featured />
-        </section>
-      )}
+    <FeaturedStoriesCarousel>
+      {carouselArticles.map((article) => (
+        <ArticleCard
+          key={article.id}
+          article={article}
+          featured
+        />
+      ))}
+    </FeaturedStoriesCarousel>
+  </section>
+)}
 
       {/* Latest stories */}
       <section
@@ -161,46 +162,54 @@ export default async function JournalHomePage() {
           </div>
 
           {remainingArticles.length > 0 ? (
-            <div className="grid grid-cols-1 gap-7 sm:grid-cols-2 lg:grid-cols-3">
-              {remainingArticles.map((article) => (
-                <ArticleCard key={article.id} article={article} />
-              ))}
-            </div>
-          ) : !hasArticles && journalAvailable ? (
-            <div className="rounded-2xl border border-gray-200 bg-white px-6 py-16 text-center sm:px-12">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#39358c]">
-                A new publication
-              </p>
+  <div className="grid grid-cols-1 gap-7 sm:grid-cols-2 lg:grid-cols-3">
+    {remainingArticles.map((article) => (
+      <ArticleCard key={article.id} article={article} />
+    ))}
+  </div>
+) : !hasArticles && journalAvailable ? (
+  <div className="rounded-2xl border border-gray-200 bg-white px-6 py-16 text-center sm:px-12">
+    <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#39358c]">
+      A new publication
+    </p>
 
-              <h3 className="mt-4 text-2xl font-bold tracking-tight text-[#17172b] sm:text-3xl">
-                Something worth reading is taking shape.
-              </h3>
+    <h3 className="mt-4 text-2xl font-bold tracking-tight text-[#17172b] sm:text-3xl">
+      Something worth reading is taking shape.
+    </h3>
 
-              <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-gray-600 sm:text-base">
-                We&apos;re building a publication dedicated to Nigerian
-                culture, heritage, events and the experiences that connect
-                people. Our stories and guides will appear here as they
-                are published.
-              </p>
+    <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-gray-600 sm:text-base">
+      We&apos;re building a publication dedicated to Nigerian
+      culture, heritage, events and the experiences that connect
+      people. Our stories and guides will appear here as they
+      are published.
+    </p>
 
-              <Link
-                href="/events"
-                className="mt-8 inline-flex rounded-full bg-[#39358c] px-7 py-3.5 text-sm font-semibold text-white transition hover:bg-[#29256c]"
-              >
-                Explore Nexa Events
-              </Link>
-            </div>
-            ) : !journalAvailable ? (
+    <Link
+      href="/events"
+      className="mt-8 inline-flex rounded-full bg-[#39358c] px-7 py-3.5 text-sm font-semibold text-white transition hover:bg-[#29256c]"
+    >
+      Explore Nexa Events
+    </Link>
+  </div>
+) : !journalAvailable ? (
   <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center sm:px-12">
     <h3 className="text-xl font-bold text-[#17172b]">
       Stories are temporarily unavailable.
     </h3>
+
     <p className="mx-auto mt-3 max-w-xl text-sm leading-7 text-gray-600">
-      We're having trouble loading the Journal right now. Please
+      We&apos;re having trouble loading the Journal right now. Please
       check back shortly.
     </p>
   </div>
-          ) : null}
+) : (
+  <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center">
+    <p className="text-sm text-gray-600">
+      More stories are coming soon. Explore our featured stories above.
+    </p>
+  </div>
+)}
+          
         </div>
       </section>
 

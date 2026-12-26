@@ -3,7 +3,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
-import type { Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Underline from "@tiptap/extension-underline";
@@ -18,6 +17,75 @@ interface JournalRichTextEditorProps {
 }
 
 type EditorMode = "visual" | "code";
+
+interface ContentStats {
+  words: number;
+  characters: number;
+  readingMinutes: number;
+}
+
+function getReadableTextFromHtml(html: string): string {
+  const blockTags =
+    /<\/?(?:address|article|aside|blockquote|br|caption|dd|div|dl|dt|figcaption|figure|footer|h[1-6]|header|hr|li|main|ol|p|section|table|tbody|td|tfoot|th|thead|tr|ul)\b[^>]*>/gi;
+
+  const withoutNonTextContent = html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ");
+
+  const text = withoutNonTextContent
+    .replace(blockTags, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (entity, code) => {
+      if (code[0] === "#") {
+        const isHex = code[1]?.toLowerCase() === "x";
+        const number = Number.parseInt(
+          code.slice(isHex ? 2 : 1),
+          isHex ? 16 : 10
+        );
+
+        if (
+          Number.isInteger(number) &&
+          number >= 0 &&
+          number <= 0x10ffff
+        ) {
+          return String.fromCodePoint(number);
+        }
+
+        return " ";
+      }
+
+      const entities: Record<string, string> = {
+        amp: "&",
+        apos: "'",
+        gt: ">",
+        lt: "<",
+        nbsp: " ",
+        quot: '"',
+        ndash: "–",
+        mdash: "—",
+        hellip: "…",
+      };
+
+      return entities[code.toLowerCase()] ?? `&${code};`;
+    });
+
+  return text.replace(/\u00a0/g, " ");
+}
+
+function getContentStats(text: string): ContentStats {
+  const normalizedText = text.replace(/\s+/g, " ").trim();
+
+  const words = normalizedText
+    ? normalizedText.split(" ").length
+    : 0;
+
+  return {
+    words,
+    characters: normalizedText.length,
+    readingMinutes: words > 0 ? Math.max(1, Math.ceil(words / 200)) : 0,
+  };
+}
 
 function removeEmptyHeadings(html: string): string {
   if (typeof window === "undefined") return html;
@@ -73,6 +141,9 @@ export default function JournalRichTextEditor({
 }: JournalRichTextEditorProps) {
   const [mode, setMode] = useState<EditorMode>("visual");
   const [sourceHtml, setSourceHtml] = useState(content || "<p></p>");
+  const [contentStats, setContentStats] = useState<ContentStats>(() =>
+  getContentStats(getReadableTextFromHtml(content || "<p></p>"))
+);
   const [uploadingInlineImage, setUploadingInlineImage] = useState(false);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -122,28 +193,38 @@ export default function JournalRichTextEditor({
 
     onUpdate: ({ editor }) => {
       const html = editor.getHTML();
-      onChange(html);
-    },
+
+      setContentStats(
+        getContentStats(editor.getText({ blockSeparator: " " }))
+     );
+
+  onChange(html);
+},
   });
 
   // Synchronize externally loaded content without overwriting Code mode edits.
   useEffect(() => {
-    if (!editor || mode === "code") return;
+  if (!editor || mode === "code") return;
 
+  const nextContent = content || "<p></p>";
+
+  if (editor.getHTML() !== nextContent) {
+    editor.commands.setContent(nextContent, {
+      emitUpdate: false,
+    });
+  }
+}, [editor, content, mode]);
+
+ useEffect(() => {
+  if (mode === "code") {
     const nextContent = content || "<p></p>";
 
-    if (editor.getHTML() !== nextContent) {
-      editor.commands.setContent(nextContent, {
-        emitUpdate: false,
-      });
-    }
-  }, [editor, content, mode]);
-
-  useEffect(() => {
-    if (mode === "code") {
-      setSourceHtml(content || "<p></p>");
-    }
-  }, [content, mode]);
+    setSourceHtml(nextContent);
+    setContentStats(
+      getContentStats(getReadableTextFromHtml(nextContent))
+    );
+  }
+}, [content, mode]);
 
   if (!editor) {
     return (
@@ -154,28 +235,43 @@ export default function JournalRichTextEditor({
   }
 
   function switchToCode() {
-    setSourceHtml(editor!.getHTML());
-    setMode("code");
-  }
+  const html = editor!.getHTML();
 
-  function switchToVisual() {
-    const cleanedHtml = removeEmptyHeadings(sourceHtml);
+  setSourceHtml(html);
+  setContentStats(
+    getContentStats(editor!.getText({ blockSeparator: " " }))
+  );
 
-    editor!.commands.setContent(cleanedHtml, {
-      emitUpdate: false,
-    });
+  setMode("code");
+}
 
-    const normalizedHtml = editor!.getHTML();
+function switchToVisual() {
+  const cleanedHtml = removeEmptyHeadings(sourceHtml);
 
-    setSourceHtml(normalizedHtml);
-    onChange(normalizedHtml);
-    setMode("visual");
-  }
+  editor!.commands.setContent(cleanedHtml, {
+    emitUpdate: false,
+  });
 
-  function updateSource(value: string) {
-    setSourceHtml(value);
-    onChange(value);
-  }
+  const normalizedHtml = editor!.getHTML();
+
+  setSourceHtml(normalizedHtml);
+  setContentStats(
+    getContentStats(editor!.getText({ blockSeparator: " " }))
+  );
+
+  onChange(normalizedHtml);
+  setMode("visual");
+}
+
+function updateSource(value: string) {
+  setSourceHtml(value);
+
+  setContentStats(
+    getContentStats(getReadableTextFromHtml(value))
+  );
+
+  onChange(value);
+}
 
   function setLink() {
     const previousUrl = editor!.getAttributes("link").href as
@@ -513,6 +609,36 @@ export default function JournalRichTextEditor({
           </p>
         </div>
       )}
+
+      <div className="grid grid-cols-3 gap-3 border-t border-gray-200 bg-gray-50 px-5 py-4 dark:border-gray-700 dark:bg-gray-800">
+  <div>
+    <p className="text-xs text-gray-500 dark:text-gray-400">
+      Word count
+    </p>
+    <p className="mt-1 text-lg font-bold text-gray-900 dark:text-gray-100">
+      {contentStats.words.toLocaleString("en-NG")}
+    </p>
+  </div>
+
+  <div>
+    <p className="text-xs text-gray-500 dark:text-gray-400">
+      Characters
+    </p>
+    <p className="mt-1 text-lg font-bold text-gray-900 dark:text-gray-100">
+      {contentStats.characters.toLocaleString("en-NG")}
+    </p>
+  </div>
+
+  <div>
+    <p className="text-xs text-gray-500 dark:text-gray-400">
+      Reading time
+    </p>
+    <p className="mt-1 text-lg font-bold text-gray-900 dark:text-gray-100">
+      {contentStats.readingMinutes}{" "}
+      {contentStats.readingMinutes === 1 ? "min" : "mins"}
+    </p>
+  </div>
+</div>
 
       <div className="border-t border-gray-200 px-5 py-3 dark:border-gray-700">
         <p className="text-xs text-gray-500">
